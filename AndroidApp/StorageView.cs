@@ -15,25 +15,19 @@ public sealed partial class MainActivity
         BeginPage();
         if (session is not { } s)
         {
-            Banner("宝可梦存档", "查看队伍、整理盒子与编辑成员", null, null, true);
-            Space(page, 16);
-            var panel = Stack(); panel.Background = Shape(Color.White, 17, Line); Pad(panel, 18, 18);
-            page.AddView(panel);
-            panel.AddView(Text("选择设备上的游戏存档", 18, Ink, true));
-            Space(panel, 6);
-            panel.AddView(Text("支持游戏内保存的 .sav 文件，以及名为 main 的存档。", 14, Muted));
-            Space(panel, 16); panel.AddView(ButtonFor("打开存档", () => Pick(OpenSave), true));
-            Space(page, 12); page.AddView(ButtonFor("创建宝可梦", Standalone));
-            Space(page, 8); page.AddView(ButtonFor("打开单只文件", () => Pick(OpenSingle)));
+            session = new SaveSession(BlankSaveFile.Get(Latest.Version, null), "");
+            box = 0;
+            ResumeEditor(session);
             return;
         }
         PKM? lead = s.Save.HasParty && s.Save.PartyCount > 0 ? s.Read(new Position(-1, 0)) : null;
-        Banner("宝可梦 · " + s.VersionName, $"训练家　{s.Save.OT}", s.FileName, lead);
+        Banner((s.FileName.Length == 0 ? "空白存档 · " : "宝可梦 · ") + s.VersionName, $"训练家　{s.Save.OT}", s.FileName, lead);
         Space(page, 10);
-        if (s.Dirty) { page.AddView(Text("●  尚未导出", 13, Accent, true)); Space(page, 6); }
+        if (s.Dirty) { page.AddView(Text(s.FileName.Length == 0 ? "临时盒子 · 请导出需要保留的个体或盒子" : "●  修改已应用，请导出存档副本", 13, Accent, true)); Space(page, 6); }
         var files = Row(page);
-        files.AddView(ButtonFor("打开其他存档", () => Leave(() => Pick(OpenSave))), Weight());
-        Space(files, 8); files.AddView(ButtonFor("导出存档副本", () => Pick(WriteSave), true), Weight());
+        files.AddView(ButtonFor("文件", () => WorkspaceFiles(s)), Weight());
+        Space(files, 8); files.AddView(ButtonFor("个体编辑", () => ResumeEditor(s)), Weight());
+        if (s.FileName.Length > 0) page.AddView(ButtonFor("导出存档副本", () => Pick(WriteSave), true));
         Space(page, 7); page.AddView(ButtonFor("存档工具", SaveTools));
         if (moving is Position src)
         {
@@ -54,6 +48,7 @@ public sealed partial class MainActivity
         if (box < 0 && !s.Save.HasParty || box >= 0 && !s.Save.HasBox) return;
         Space(page, 10);
         int count = box < 0 ? Math.Min(6, s.Save.PartyCount + 1) : s.Save.BoxSlotCount;
+        page.AddView(Text(moving.HasValue ? "点选目标位置" : box < 0 ? "点选队员进行编辑或管理" : "点选成员进行编辑，点空位创建或导入", 13, Muted)); Space(page, 6);
         int columns = Math.Clamp((Resources!.Configuration!.ScreenWidthDp - 26) / 81, 3, 8);
         LinearLayout? row = null;
         for (int i = 0; i < count; i++)

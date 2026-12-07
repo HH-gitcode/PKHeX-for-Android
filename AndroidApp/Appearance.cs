@@ -14,9 +14,9 @@ namespace PocketAndroid;
 
 public sealed partial class MainActivity
 {
-    static readonly Color Ink = Color.Rgb(39, 34, 35), Muted = Color.Rgb(99, 87, 88),
-        Accent = Color.Rgb(180, 30, 44), Paper = Color.Rgb(251, 249, 248),
-        Line = Color.Rgb(226, 216, 215), Tint = Color.Rgb(255, 232, 232);
+    static readonly Color Ink = Color.Rgb(36, 41, 46), Muted = Color.Rgb(90, 98, 106),
+        Accent = Color.Rgb(58, 68, 78), Paper = Color.Rgb(248, 249, 250),
+        Line = Color.Rgb(220, 224, 228), Tint = Color.Rgb(235, 238, 240);
     LinearLayout footer = null!;
     ZipArchive? portraits;
     readonly Dictionary<string, Bitmap> images = new();
@@ -51,7 +51,7 @@ public sealed partial class MainActivity
     static LinearLayout.LayoutParams Weight() => new(0, -2, 1);
     void Touch(View v, Action action, Drawable background)
     {
-        v.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(35, 183, 36, 48)), background, null);
+        v.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(24, 65, 73, 80)), background, null);
         v.Focusable = true;
         v.Click += (_, _) => Guard(action);
     }
@@ -59,7 +59,7 @@ public sealed partial class MainActivity
     {
         var btn = new Button(this) { Text = caption, TextSize = 15 };
         btn.SetAllCaps(false); btn.StateListAnimator = null;
-        btn.SetTextColor(primary ? Color.White : Accent);
+        btn.SetTextColor(primary ? Color.White : Ink);
         btn.SetMinimumHeight(Dp(48)); btn.SetMinimumWidth(0); btn.SetMinWidth(0);
         Touch(btn, action, Shape(primary ? Accent : Color.White, 13, primary ? null : Line));
         Pad(btn, 9, 6); return btn;
@@ -119,16 +119,14 @@ public sealed partial class MainActivity
     {
         var hero = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         hero.SetGravity(GravityFlags.CenterVertical);
-        var gradient = new GradientDrawable(GradientDrawable.Orientation.TlBr,
-            new int[] { Color.Rgb(135, 19, 35), Color.Rgb(205, 42, 53) });
-        gradient.SetCornerRadius(Dp(22)); hero.Background = gradient; Pad(hero, 18, 19);
+        hero.Background = Shape(Color.White, 18, Line); Pad(hero, 18, 19);
         page.AddView(hero);
         var info = Stack(); hero.AddView(info, Weight());
-        info.AddView(Text(title, 25, Color.White, true)); Space(info, 5);
-        info.AddView(Text(details, 14, Color.Rgb(255, 240, 240)));
-        if (!string.IsNullOrEmpty(filename)) { Space(info, 5); info.AddView(Text(filename, 12, Color.Rgb(255, 223, 221))); }
+        info.AddView(Text(title, 25, Ink, true)); Space(info, 5);
+        info.AddView(Text(details, 14, Muted));
+        if (!string.IsNullOrEmpty(filename)) { Space(info, 5); info.AddView(Text(filename, 12, Muted)); }
         Space(hero, 8);
-        var frame = new FrameLayout(this) { Background = Shape(Color.Argb(32, 255, 255, 255), 100, Color.Argb(72, 255, 255, 255)) };
+        var frame = new FrameLayout(this) { Background = Shape(Paper, 100, Line) };
         int size = Dp(welcome ? 92 : 76);
         hero.AddView(frame, size, size);
         var img = Picture(pk, welcome); Pad(img, 5, 5); frame.AddView(img);

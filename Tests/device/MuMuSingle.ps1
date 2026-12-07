@@ -45,7 +45,7 @@ Device push $bad "$importDir/Broken.pk5" | Out-Null
 foreach ($file in 'Encounter.pk5','Broken.pk5') {
     Device shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$importDir/$file" | Out-Null
 }
-Tap '取消'
+Tap '返回'; Tap '放弃草稿'
 OpenSingle 'Broken.pk5'
 if (!(FindControl '*损坏*')) { throw '未提示单只文件损坏' }
 Device shell input keyevent 4

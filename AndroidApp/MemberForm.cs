@@ -17,8 +17,16 @@ public sealed partial class MainActivity
         var draft = new MemberEdits(pk);
         editing = true;
         BeginPage();
-        Banner(MemberName(pk), $"{pos?.ToString() ?? "单只文件"}　·　Lv.{pk.CurrentLevel}", Types(pk), pk);
-        var status = ButtonFor("正在检查合法性…", () => { if (readDraft != null) AnalyzeMember(readDraft(), s); });
+        if (pos == null)
+        {
+            var nav = Row(page);
+            nav.AddView(ButtonFor("文件", () => WorkspaceFiles(s)), Weight());
+            Space(nav, 8);
+            nav.AddView(ButtonFor("盒子与存档", () => { RememberDraft(s); Home(); }), Weight());
+            Space(page, 8);
+        }
+        Banner(MemberName(pk), $"{pos?.ToString() ?? (session?.FileName == "" ? $"空白存档 · {s.VersionName}" : s.VersionName)}　·　Lv.{pk.CurrentLevel}", Types(pk), pk);
+        var status = ButtonFor("正在检查合法性…", () => { if (readDraft != null) AnalyzeMember(readDraft(), s, Rebuild); });
         Space(page, 6); page.AddView(status);
         Space(page, 14);
         var tabs = Row(page);
@@ -37,8 +45,11 @@ public sealed partial class MainActivity
                 bool active = index == i;
                 panels[i].Visibility = active ? ViewStates.Visible : ViewStates.Gone;
                 buttons[i].Selected = active;
-                buttons[i].SetTextColor(active ? Color.White : Accent);
-                buttons[i].BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(active ? Accent : Tint);
+                buttons[i].SetTextColor(active ? Ink : Muted);
+                buttons[i].SetTypeface(null, active ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+                buttons[i].Background = new Android.Graphics.Drawables.RippleDrawable(
+                    Android.Content.Res.ColorStateList.ValueOf(Color.Argb(24, 65, 73, 80)),
+                    Shape(active ? Tint : Color.White, 12, active ? Accent : Line), null);
             }
         }
         for (int i = 0; i < captions.Length; i++)
@@ -64,17 +75,26 @@ public sealed partial class MainActivity
             built = result; builtRevision = draftRevision;
             return result.Clone();
         }
+        var moveLabels = new List<TextView>();
         async void RefreshReport()
         {
             int version = ++draftRevision;
             status.Text = "正在检查合法性…";
+            for (int i = 0; i < moveLabels.Count; i++) moveLabels[i].Text = $"招式 {i + 1}";
             await Task.Delay(350);
             if (version != draftRevision || IsDestroyed || !editing) return;
             try
             {
                 var copy = Capture();
                 var report = await Task.Run(() => EntityWorkshop.Analyze(copy, s.Save));
-                if (version == draftRevision && !IsDestroyed) status.Text = "合法性 · " + report.Status + "　›";
+                if (version != draftRevision || IsDestroyed) return;
+                status.Text = "合法性 · " + report.Status + "　›";
+                for (int i = 0; i < moveLabels.Count; i++)
+                {
+                    if (copy.GetMove(i) == 0 || report.ValidMoves < 0) continue;
+                    bool valid = (report.ValidMoves & (1 << i)) != 0;
+                    moveLabels[i].Text = $"招式 {i + 1} · {(valid ? "合法" : "未通过")}";
+                }
             }
             catch (Exception) { if (version == draftRevision && !IsDestroyed) status.Text = "合法性 · 请检查输入　›"; }
         }
@@ -93,20 +113,40 @@ public sealed partial class MainActivity
             parent.AddView(field, Weight());
             read.Add(() => set(int.TryParse(field.Text, out int n) ? n : throw new InvalidDataException($"请输入{label}。")));
         }
-        void Choice(string label, IEnumerable<ComboItem> entries, int current, Action<int> set)
+        void Choice(string label, IEnumerable<ComboItem> entries, int current, Action<int> set, bool move = false)
         {
             var options = entries.ToList();
             string Name(int value) => options.FirstOrDefault(o => o.Value == value)?.Text ?? $"#{value}";
             var row = Row(group);
-            var value = Text(Name(current), 15, Accent, true);
-            Touch(row, () => SearchChoice(label, options, choice =>
+            var value = Text(Name(current), 15, Ink, true);
+            if (move) MoveIcon(value, current, pk.Context);
+            void Select(ComboItem choice)
             {
                 set(choice.Value);
                 value.Text = choice.Text;
+                if (move) MoveIcon(value, choice.Value, pk.Context);
                 RefreshReport();
-            }), Shape(Color.White, 10));
+            }
+            Touch(row, () =>
+            {
+                if (!move) { SearchChoice(label, options, Select); return; }
+                var snapshot = Capture();
+                var revision = draftRevision;
+                Work(() =>
+                {
+                    var legal = new LegalMoveInfo();
+                    legal.ReloadMoves(new LegalityAnalysis(snapshot, s.Save.Personal));
+                    return legal;
+                }, legal =>
+                {
+                    if (revision == draftRevision)
+                        SearchChoice(label, options.OrderByDescending(o => legal.CanLearn((ushort)o.Value)).ToList(), Select, legal, snapshot.Context);
+                });
+            }, Shape(Color.White, 10));
             row.SetMinimumHeight(Dp(49)); Pad(row, 3, 6);
-            row.AddView(Text(label, 14, Muted), Weight()); row.AddView(value); Space(row, 7);
+            var caption = Text(label, 14, Muted);
+            if (move) moveLabels.Add(caption);
+            row.AddView(caption, Weight()); row.AddView(value); Space(row, 7);
             row.AddView(Text("›", 20, Muted));
         }
         group.AddView(Text("昵称", 14, Muted)); Space(group, 4);
@@ -126,14 +166,17 @@ public sealed partial class MainActivity
         void Rebuild(PKM entity) => Edit(s, entity, pos, importing);
         panels[0].AddView(ButtonFor($"更改物种 · {s.SpeciesName(pk)}", () => ChangeSpecies(s, Capture(), Rebuild)), 0);
         bool shiny = pk.IsShiny; byte gender = pk.Gender;
-        Choice("异色", [new("普通",0),new("异色",1)], shiny?1:0, v=>shiny=v!=0);
+        var sparkle = new Switch(this) { Text = "闪光（异色）", Checked = shiny };
+        sparkle.SetTextColor(Ink);
+        panels[0].AddView(sparkle, 1);
+        sparkle.CheckedChange += (_, e) => { shiny = e.IsChecked; RefreshReport(); };
         Choice("性别", [new("雄",0),new("雌",1),new("无性别",2)], gender, v=>gender=(byte)v);
-        advanced.Add(v=>{ if (gender!=pk.Gender) v.SetSaneGender(gender); if(shiny!=pk.IsShiny) v.SetIsShiny(shiny); });
+        advanced.Add(v=>{ if (gender!=pk.Gender) v.SetSaneGender(gender); });
         group = panels[1];
         for (int i = 0; i < 4; i++)
         {
             int index = i;
-            Choice($"招式 {i+1}", s.Choices.Moves, draft.Moves[i], n => draft.Moves[index] = n);
+            Choice($"招式 {i+1}", s.Choices.Moves, draft.Moves[i], n => draft.Moves[index] = n, true);
         }
         if(pk.Format >= 6)
         {
@@ -198,6 +241,7 @@ public sealed partial class MainActivity
         group.AddView(ButtonFor("奖章与世代专有字段",()=>SpecialFields(Capture(), Rebuild)));
         group.AddView(ButtonFor("导入 Showdown 配置",()=>PasteSet(Capture(),Rebuild)));
         group.AddView(ButtonFor("复制 Showdown 配置",()=>CopyText(new ShowdownSet(Capture()).Text)));
+        advanced.Add(v => { if (shiny != pk.IsShiny && v.IsShiny != shiny) v.SetIsShiny(shiny); });
         readDraft=Capture;
         void Export()
         {
@@ -207,32 +251,34 @@ public sealed partial class MainActivity
                 if(r.Passed) Write(); else Confirm(r.Summary,"仍然导出",Write);
             });
         }
-        group.AddView(ButtonFor("导出单只文件",Export));
+        if (pos.HasValue) group.AddView(ButtonFor("另存为单只文件",Export));
         if (pos == null && session is { } target)
-            group.AddView(ButtonFor("写入当前存档",()=>{var value=EntityWorkshop.Convert(Capture(),target.Save);PickTarget(target,p=>ApplyChecked(target,p,value,true));}));
+            footer.AddView(ButtonFor("选择队伍或盒子位置写入",()=>{var value=EntityWorkshop.Convert(Capture(),target.Save);PickTarget(target,p=>ApplyChecked(target,p,value,true));}));
         RefreshReport();
         footer.SetBackgroundColor(Color.White); Pad(footer, 16, 8);
         var actions = Row(footer);
-        actions.AddView(ButtonFor("取消", Home), Weight()); Space(actions, 8);
-        actions.AddView(ButtonFor(pos.HasValue ? "应用修改" : "导出单只文件", () =>
+        if (pos.HasValue) { actions.AddView(ButtonFor("返回", LeaveDraft), Weight()); Space(actions, 8); }
+        actions.AddView(ButtonFor(pos.HasValue ? "应用到当前位置" : "导出单只文件", () =>
         {
             if(pos is Position destination) ApplyChecked(s,destination,Capture(),importing);
             else Export();
         }, true), new LinearLayout.LayoutParams(0, -2, 2));
     }
 
-    void SearchChoice(string title, List<ComboItem> choices, Action<ComboItem> select)
+    void SearchChoice(string title, List<ComboItem> choices, Action<ComboItem> select, LegalMoveInfo? legal = null, EntityContext context = default)
     {
         var layout = Stack(); Pad(layout, 16, 6);
         var filter = new EditText(this) { Hint = "搜索名称或编号" };
         filter.SetSingleLine(true);
         var list = new ListView(this);
-        layout.AddView(filter); layout.AddView(list);
+        layout.AddView(filter);
+        if (legal != null) layout.AddView(Text("浅绿色表示当前宝可梦可学", 13, Muted));
+        layout.AddView(list);
         var visible = choices;
         void Filter(string query)
         {
             visible = choices.Where(c => c.Text.Contains(query, StringComparison.OrdinalIgnoreCase) || c.Value.ToString() == query).ToList();
-            list.Adapter = new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleListItem1, visible.Select(c => c.Text).ToArray());
+            list.Adapter = legal != null ? new MoveRows(this, visible, legal, context) : new ArrayAdapter<string>(this, Android.Resource.Layout.SimpleListItem1, visible.Select(c => c.Text).ToArray());
         }
         Filter("");
         filter.TextChanged += (_, _) => Filter(filter.Text?.Trim() ?? "");

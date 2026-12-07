@@ -15,12 +15,13 @@ public sealed partial class MainActivity
 
     TextView Heading(string title)
     {
-        var view = Text(title, 20, Android.Graphics.Color.White, true);
-        view.SetBackgroundColor(Accent);
+        var view = Text(title, 20, Ink, true);
+        view.SetBackgroundColor(Android.Graphics.Color.White);
         Pad(view, 18, 14);
         return view;
     }
-    void Menu(string title, params (string Caption, Action Run)[] entries)
+    void Menu(string title, params (string Caption, Action Run)[] entries) => GroupedMenu(title, ("", entries));
+    void GroupedMenu(string title, params (string Title, (string Caption, Action Run)[] Entries)[] groups)
     {
         var list = Stack();
         Pad(list, 14, 8);
@@ -29,10 +30,14 @@ public sealed partial class MainActivity
         scroll.AddView(list);
         var dialog = new AlertDialog.Builder(this).SetCustomTitle(Heading(title))!.SetView(scroll)!
             .SetNegativeButton("取消", (_, _) => {})!.Create()!;
-        foreach (var entry in entries)
+        foreach (var group in groups)
         {
-            list.AddView(ButtonFor(entry.Caption, () => { dialog.Dismiss(); entry.Run(); }));
-            Space(list, 5);
+            if (group.Title.Length > 0) list.AddView(Text(group.Title, 16, Accent, true));
+            foreach (var entry in group.Entries)
+            {
+                list.AddView(ButtonFor(entry.Caption, () => { dialog.Dismiss(); entry.Run(); }));
+                Space(list, 5);
+            }
         }
         dialog.Show();
     }
@@ -78,16 +83,42 @@ public sealed partial class MainActivity
 
     static List<ComboItem> Games() => SaveSession.Chinese.VersionDataSource
         .Where(v => ((GameVersion)v.Value).IsValidSavedVersion() && ((GameVersion)v.Value).SaveFileType != SaveFileType.None).ToList();
-    void Standalone() => SearchChoice("选择目标游戏", Games(), g =>
+    PKM? workspaceDraft;
+    SaveSession? draftContext;
+    void RememberDraft(SaveSession ctx)
     {
-        var version = (GameVersion)g.Value;
-        var langs = SaveSession.Chinese.LanguageDataSource(version.Generation, version.Context);
-        SearchChoice("选择语言", langs.ToList(), l => Guard(() =>
-        {
-            var ctx = new SaveSession(BlankSaveFile.Get(version, "Trainer", (LanguageID)l.Value), "");
-            Menu(g.Text, ("从空白创建", () => SelectSpecies(ctx, null, false)), ("从相遇模板创建", () => SelectSpecies(ctx, null, true)));
-        }));
-    });
+        if (!editing || readDraft == null) return;
+        workspaceDraft = readDraft();
+        draftContext = ctx;
+    }
+    void ResumeEditor(SaveSession ctx)
+    {
+        if (workspaceDraft != null && draftContext != null) { Edit(draftContext, workspaceDraft, null); return; }
+        ushort preferred = (ushort)Species.Gholdengo;
+        ushort species = ctx.Save.Personal.IsPresentInGame(preferred, 0) ? preferred :
+            (ushort)ctx.Choices.Species.First(c => c.Value > 0 && ctx.Save.Personal.IsPresentInGame((ushort)c.Value, 0)).Value;
+        Edit(ctx, EntityWorkshop.NewEntity(ctx.Save, species, 0), null);
+    }
+    void WorkspaceFiles(SaveSession ctx)
+    {
+        var actions = new List<(string Caption, Action Run)> {
+            ("打开存档", () => { RememberDraft(ctx); Leave(() => Pick(OpenSave)); }),
+            ("打开单只文件", () => Pick(OpenSingle)),
+            ("从相遇模板载入", () => SelectSpecies(ctx, null, true)),
+            ("切换空白存档游戏", () => Leave(() => SearchChoice("选择游戏", Games(), game =>
+            {
+                var version = (GameVersion)game.Value;
+                SearchChoice("选择语言", SaveSession.Chinese.LanguageDataSource(version.Generation, version.Context).ToList(), lang =>
+                {
+                    session = new(BlankSaveFile.Get(version, "PKHeX", (LanguageID)lang.Value), "");
+                    workspaceDraft = null; draftContext = null; originalBytes = null; sourceUri = null;
+                    moving = selected = null; box = 0;
+                    ResumeEditor(session);
+                });
+            })))
+        };
+        Menu("文件", actions.ToArray());
+    }
 
     static SaveSession EntityContextFor(PKM pk)
     {
@@ -129,7 +160,22 @@ public sealed partial class MainActivity
             SearchChoice("按相遇方式或地点搜索", names, c => Work(() => EntityWorkshop.Generate(matches[c.Value], ctx.Save), p => Edit(ctx, p, pos, true)));
         });
     }
-    void AnalyzeMember(PKM pk, SaveSession ctx) => Work(() => EntityWorkshop.Analyze(pk.Clone(), ctx.Save), ShowReport);
+    void AnalyzeMember(PKM pk, SaveSession ctx, Action<PKM> adopt)
+    {
+        int revision = draftRevision;
+        Work(() => EntityWorkshop.Analyze(pk, ctx.Save), report =>
+        {
+            if (revision != draftRevision) return;
+            if (report.Passed) { ShowReport(report); return; }
+            new AlertDialog.Builder(this).SetCustomTitle(Heading("合法性 · " + report.Status))!
+                .SetMessage(report.Details)!.SetNegativeButton("关闭", (_, _) => {})!
+                .SetPositiveButton("一键合法", (_, _) => Work(() => EntityWorkshop.Legalize(pk, ctx.Save), result =>
+                {
+                    if (revision == draftRevision)
+                        Confirm("候选已通过合法性检查。\n" + result.Changes, "采用到草稿", () => adopt(result.Entity));
+                }))!.Show();
+        });
+    }
     void ShowReport(EntityReport r) => Message("合法性 · " + r.Status, r.Details);
     void ApplyChecked(SaveSession ctx, Position dest, PKM pk, bool importing)
     {
@@ -186,7 +232,7 @@ public sealed partial class MainActivity
                 if (item.Value == -1) { Message("跨成员检查", scan.CrossChecks); return; }
                 var r = scan.Members[item.Value];
                 if (r.Position is not Position p) { ShowReport(r.Report); return; }
-                Menu(r.Label, ("完整报告",()=>ShowReport(r.Report)), ("定位并编辑",()=>{ box = p.Box; selected=p; Edit(p); }));
+                Menu(r.Label, ("完整报告",()=>AnalyzeMember(ctx.Read(p),ctx,value=>Edit(ctx,value,p))), ("定位并编辑",()=>{ box = p.Box; selected=p; Edit(p); }));
             });
         });
     }

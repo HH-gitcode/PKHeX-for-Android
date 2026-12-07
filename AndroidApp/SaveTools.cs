@@ -17,21 +17,19 @@ public sealed partial class MainActivity
     void SaveTools()
     {
         var s=session!;
-        var entries=new List<(string,Action)> {
-            ("全存档合法性检查",()=>WholeSave(s)),
-            ("验证校验和",()=>Message("存档校验和",s.Save.ChecksumInfo)),
-            ("训练家资料",()=>Trainer(s)), ("图鉴",()=>Dex(s)),
-            ("宝可梦数据库",Database), ("神秘礼物数据库",()=>Gifts(s)),
-            ("相遇数据库",()=>SelectSpecies(s,null,true)),
-            ("从单只文件编辑",()=>Pick(OpenSingle)),
-            ("导出原始文件备份",()=>Backup(s))
-        };
-        if(s.Save.Inventory.Pouches.Count>0) entries.Add(("背包",()=>Bag(s)));
-        if(Flags(s.Save)!=null) entries.Add(("事件标记",()=>EventFlag(s)));
-        if(s.Save.HasBox) entries.Add(("盒子与批量编辑",()=>BoxTools(s)));
-        if(s.CanUndo)entries.Add(("撤销上次修改",()=>{s.Undo(); Home();}));
-        if(s.CanRedo)entries.Add(("重做",()=>{s.Redo();Home();}));
-        Menu("存档工具",entries.ToArray());
+        var data = new List<(string Caption, Action Run)> { ("训练家资料", () => Trainer(s)), ("图鉴", () => Dex(s)) };
+        if (s.Save.Inventory.Pouches.Count > 0) data.Add(("背包", () => Bag(s)));
+        if (Flags(s.Save) != null) data.Add(("事件标记", () => EventFlag(s)));
+        if (s.Save.HasBox) data.Add(("盒子与批量编辑", () => BoxTools(s)));
+        var files = new List<(string Caption, Action Run)> { ("导出原始文件备份", () => Backup(s)), ("关闭存档并回首页", CloseSave) };
+        if (s.CanUndo) files.Insert(0, ("撤销上次修改", () => { s.Undo(); Home(); }));
+        if (s.CanRedo) files.Insert(0, ("重做", () => { s.Redo(); Home(); }));
+        GroupedMenu("存档工具",
+            ("检查存档", [("全存档合法性检查", () => WholeSave(s)), ("验证校验和", () => Message("存档校验和", s.Save.ChecksumInfo))]),
+            ("编辑当前存档", data.ToArray()),
+            ("查找与导入宝可梦", [("宝可梦数据库", Database), ("相遇数据库", () => SelectSpecies(s, null, true)),
+                ("神秘礼物数据库", () => Gifts(s)), ("打开单只文件", () => Pick(OpenSingle))]),
+            ("文件与修改记录", files.ToArray()));
     }
     void Ask(string title,string initial,Action<string> done,bool multiline=false)
     {

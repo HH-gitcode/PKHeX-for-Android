@@ -135,11 +135,10 @@ public sealed partial class MainActivity : Activity
         }
         Menu(MemberName(pk),
             ("编辑", () => Edit(p)),
-            ("更改物种", () => ChangeSpecies(s, pk, draft => Edit(s, draft, p))),
             ("移动或交换", () => { moving = p; Home(); }),
             ("导出这只宝可梦", () => Pick(WriteEntity)),
             ("从文件替换", () => Confirm($"用文件替换{p}的{MemberName(pk)}？", "选择文件", () => Pick(OpenEntity))),
-            ("合法性报告", () => AnalyzeMember(pk, s)),
+            ("合法性报告", () => AnalyzeMember(pk, s, value => Edit(s, value, p))),
             ("复制到其他位置", () => PickTarget(s, target => ApplyChecked(s, target, pk.Clone(), true))),
             ("删除", () => Confirm($"删除{p}的{MemberName(pk)}？", "删除", () => { s.Delete(p); Home(); })));
     }
@@ -233,11 +232,22 @@ public sealed partial class MainActivity : Activity
         catch (Exception e) { Error(e.Message); }
         finally { busy = false; }
     }
+    void LeaveDraft() => Confirm("返回后将放弃当前编辑页的草稿。", "放弃草稿", Home);
+    void CloseSave() => Leave(() =>
+    {
+        workspaceDraft = null; draftContext = null;
+        session = null;
+        sourceUri = null;
+        originalBytes = null;
+        selected = moving = null;
+        box = -1;
+        Home();
+    });
     public override void OnBackPressed()
     {
         if (busy) return;
-        if (editing) { Confirm("放弃本页尚未应用的修改？", "返回", Home); return; }
+        if (editing) { if (selected == null && session?.FileName == "" && !session.Dirty) Confirm("退出当前工作区？", "退出", Finish); else LeaveDraft(); return; }
         if (moving.HasValue) { moving = null; Home(); return; }
-        Leave(Finish);
+        if (session?.FileName == "") ResumeEditor(session); else if (session != null) CloseSave(); else Finish();
     }
 }

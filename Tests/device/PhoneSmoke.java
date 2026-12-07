@@ -80,14 +80,14 @@ public class PhoneSmoke extends Instrumentation {
                 }
             });
             if (!chosen.get()) throw new Exception("Edit menu unavailable");
-            waitFor("应用修改");
+            waitFor("应用到当前位置");
             runOnMainSync(() -> {
                 for (View v : children(activity.getWindow().getDecorView()))
                     if (v instanceof EditText && ((EditText)v).getText().toString().equals("53")) {
                         ((EditText)v).setText("54"); return;
                     }
             });
-            click("应用修改"); waitFor("Lv.54"); waitFor("尚未导出");
+            click("应用到当前位置"); waitFor("Lv.54"); waitFor("请导出存档副本");
             File out = new File(cache,"White-phone-edited.sav");
             ActivityMonitor write = picker(Intent.ACTION_CREATE_DOCUMENT,out);
             click("导出存档副本");

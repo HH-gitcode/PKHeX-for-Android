@@ -35,7 +35,13 @@ Tap '打开存档'
 Tap '显示根目录'
 $downloads = Nodes | Where-Object { $_.text -eq '下载' } | Select-Object -Last 1
 Press $downloads
-Tap $folder; Tap $inputName
+Tap $folder
+if (!(FindControl $inputName)) {
+    Tap '搜索'
+    Device shell input text $inputName
+    Device shell input keyevent 66
+}
+Tap $inputName
 Tap '存档工具'; Tap '全存档合法性检查'
 if (!(FindControl '全存档 · 87 只')) {throw '全存档检查数量不符'}
 Tap '盒子 1 · 1 · 石丸子 · 未通过'; Tap '完整报告'
@@ -45,7 +51,7 @@ Tap '盒子  24*'; Tap '08　*'; Tap '空位 1'; Tap '从相遇模板创建'
 SearchId 506; Tap '小约克'; SearchId 20; Tap '白'
 Tap 'Wild Encounter (W) Grass · 1号道路 · Lv.2*'
 if (!(FindControl '合法性 · 通过*')) {throw '相遇模板未通过检查'}
-Tap '应用修改'; Tap '导出存档副本'; Tap '选择其他位置'; SaveDialog
+Tap '应用到当前位置'; Tap '导出存档副本'; Tap '选择其他位置'; SaveDialog
 Fetch $outputName 'mumu-white.sav'
 Write-Output 'PASS: 87 成员整档报告、相遇生成、写入盒子 8、导出存档副本'
 LaunchQA

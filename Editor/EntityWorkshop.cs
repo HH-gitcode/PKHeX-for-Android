@@ -3,7 +3,7 @@ using PKHeX.Core.Bulk;
 
 namespace PocketEditor;
 
-public sealed record EntityReport(string Status, string Summary, string Details, bool Passed);
+public sealed record EntityReport(string Status, string Summary, string Details, bool Passed, int ValidMoves = -1);
 public sealed record SlotReport(string Label, Position? Position, EntityReport Report);
 
 public static class EntityWorkshop
@@ -22,8 +22,12 @@ public static class EntityWorkshop
     private static EntityReport Describe(LegalityAnalysis analysis)
     {
         string summary = analysis.Report("zh-Hans");
+        int mask = 0;
+        if (analysis.Parsed)
+            for (int i = 0; i < 4; i++)
+                if (analysis.Info.Moves[i].Valid) mask |= 1 << i;
         return new(!analysis.Parsed ? "无法分析" : analysis.Valid ? "通过" : "未通过", summary,
-            analysis.Report("zh-Hans", true), analysis.Parsed && analysis.Valid);
+            analysis.Report("zh-Hans", true), analysis.Parsed && analysis.Valid, analysis.Parsed ? mask : -1);
     }
 
     public static (List<SlotReport> Members, string CrossChecks) AnalyzeSave(SaveFile save)
@@ -83,6 +87,37 @@ public static class EntityWorkshop
         var entity = Convert(encounter.ConvertToPKM(save, EncounterCriteria.Unrestricted), save);
         entity.RefreshChecksum();
         return entity;
+    }
+
+    public static (PKM Entity, string Changes) Legalize(PKM source, SaveFile save)
+    {
+        var copy = source.Clone();
+        copy.ClearNickname();
+        copy.RefreshChecksum();
+        if (Analyze(copy, save).Passed)
+            return (copy, "仅恢复默认物种名。");
+        foreach (var version in new[] { source.Version, save.Version }.Distinct())
+        {
+            if (!version.IsValidSavedVersion()) continue;
+            foreach (var encounter in Encounters(source, save, version).Take(64))
+            {
+                var criteria = EncounterCriteria.Unrestricted with { Shiny = source.IsShiny ? Shiny.Always : Shiny.Never };
+                var raw = encounter.ConvertToPKM(save, criteria);
+                if (!EntityConverter.TryMakePKMCompatible(raw, save.BlankPKM, out _, out var candidate)) continue;
+                if (candidate.Species != source.Species || candidate.Form != source.Form || candidate.IsShiny != source.IsShiny) continue;
+                var originalLevel = candidate.CurrentLevel;
+                candidate.CurrentLevel = Math.Max(originalLevel, source.CurrentLevel);
+                candidate.RefreshChecksum();
+                if (!Analyze(candidate, save).Passed)
+                {
+                    candidate.CurrentLevel = originalLevel;
+                    candidate.RefreshChecksum();
+                    if (!Analyze(candidate, save).Passed) continue;
+                }
+                return (candidate, $"按相遇模板重新生成：{encounter.LongName}，{Location(encounter)}。等级 {source.CurrentLevel} → {candidate.CurrentLevel}。训练家、昵称、招式、能力值、奖章和来源资料等可能改变。");
+            }
+        }
+        throw new InvalidDataException("未找到通过检查且物种、形态和闪光状态一致的候选。原个体仍保留。");
     }
 
     public static string Location(IEncounterable e) =>
