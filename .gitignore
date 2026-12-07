@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+dist/
+/PKHeX-master.zip
+*.apk
+*.aab
+*.jks
+*.keystore
+*.pfx
+*.sav
+*.dsv
+.env

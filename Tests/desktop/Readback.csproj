@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="PKHeX" HintPath="$(PKHeXDesktopDir)/PKHeX.dll" />
+    <Reference Include="PKHeX.Core" HintPath="$(PKHeXDesktopDir)/PKHeX.Core.dll" />
+  </ItemGroup>
+</Project>
