@@ -18,8 +18,8 @@ public sealed partial class MainActivity
     {
         var s=session!;
         var data = new List<(string Caption, Action Run)> { ("训练家资料", () => Trainer(s)), ("图鉴", () => Dex(s)) };
-        if (s.Save.Inventory.Pouches.Count > 0) data.Add(("背包", () => Bag(s)));
-        if (Flags(s.Save) != null) data.Add(("事件标记", () => EventFlag(s)));
+        if (s.Save.State.Exportable && s.Save.Inventory.Pouches.Count > 0) data.Add(("背包", () => Bag(s)));
+        if (s.Save.State.Exportable && Flags(s.Save) != null) data.Add(("事件标记", () => EventFlag(s)));
         if (s.Save.HasBox) data.Add(("盒子与批量编辑", () => BoxTools(s)));
         var files = new List<(string Caption, Action Run)> { ("导出原始文件备份", () => Backup(s)), ("关闭存档并回首页", CloseSave) };
         if (s.CanUndo) files.Insert(0, ("撤销上次修改", () => { s.Undo(); Home(); }));
@@ -31,12 +31,17 @@ public sealed partial class MainActivity
                 ("神秘礼物数据库", () => Gifts(s)), ("打开单只文件", () => Pick(OpenSingle))]),
             ("文件与修改记录", files.ToArray()));
     }
-    void Ask(string title,string initial,Action<string> done,bool multiline=false)
+    void Ask(string title, string initial, Action<string> done, bool multiline = false)
     {
-        var panel=Stack();Pad(panel,16,6);
-        var edit=new EditText(this){Text=initial};edit.SetSingleLine(!multiline);panel.AddView(edit);
-        new AlertDialog.Builder(this).SetCustomTitle(Heading(title))!.SetView(panel)!.SetNegativeButton("取消",(_,_)=>{})!
-            .SetPositiveButton("确定",(_,_)=>Guard(()=>done(edit.Text??"")))!.Show();
+        var panel = Stack();
+        var edit = new EditText(this) { Text = initial };
+        edit.SetSingleLine(!multiline);
+        edit.SetTextColor(Ink); edit.SetHintTextColor(Muted); edit.TextSize = 15;
+        edit.Background = Shape(SurfaceAlt, 12, Line);
+        edit.SetMinimumHeight(Dp(multiline ? 110 : 46));
+        Pad(edit, 12, 8);
+        panel.AddView(edit);
+        CreateBottomSheet(title, panel, true, () => done(edit.Text ?? ""), "确定").Show();
     }
     void CopyText(string text)
     {
@@ -65,14 +70,26 @@ public sealed partial class MainActivity
     }
     void Trainer(SaveSession s)
     {
-        var v=s.Save;
-        Menu("训练家资料",
-            ("姓名 · "+v.OT,()=>Ask("训练家姓名",v.OT,t=>EditSave(s,c=>{
-                if(t.Length>c.MaxStringLengthTrainer)throw new InvalidDataException("姓名太长。");
-                c.OT=t;if(c.OT!=t)throw new InvalidDataException("游戏字库无法保存姓名。");}))),
-            ("TID16 · "+v.TID16,()=>Ask("TID16",v.TID16.ToString(),t=>EditSave(s,c=>c.TID16=ushort.Parse(t)))),
-            ("金钱 · "+v.Money,()=>Ask($"金钱（0–{v.MaxMoney}）",v.Money.ToString(),t=>EditSave(s,c=>{
-                var m=uint.Parse(t);if(m>c.MaxMoney)throw new InvalidDataException("超过金额上限。");c.Money=m;}))));
+        var v = s.Save;
+        var items = new List<(string Caption, Action Run)>
+        {
+            ("姓名 · " + v.OT, () => Ask("训练家姓名", v.OT, t => EditSave(s, c =>
+            {
+                if (t.Length > c.MaxStringLengthTrainer) throw new InvalidDataException("姓名太长。");
+                c.OT = t; if (c.OT != t) throw new InvalidDataException("游戏字库无法保存姓名。");
+            }))),
+            ("TID16 · " + v.TID16, () => Ask("TID16", v.TID16.ToString(), t => EditSave(s, c => c.TID16 = ushort.Parse(t)))),
+        };
+        if (v.Generation >= 3)
+            items.Add(("SID16 · " + v.SID16, () => Ask("SID16", v.SID16.ToString(), t => EditSave(s, c => c.SID16 = ushort.Parse(t)))));
+        if (v.State.Exportable)
+        {
+            items.Add(("金钱 · " + v.Money, () => Ask($"金钱（0–{v.MaxMoney}）", v.Money.ToString(), t => EditSave(s, c =>
+            {
+                var m = uint.Parse(t); if (m > c.MaxMoney) throw new InvalidDataException("超过金额上限。"); c.Money = m;
+            }))));
+        }
+        Menu("训练家资料", items.ToArray());
     }
     void Dex(SaveSession s) => SearchChoice("图鉴 · 选择物种",s.Choices.Species.Where(c=>c.Value>0).ToList(),entry=>
     {
@@ -147,28 +164,51 @@ public sealed partial class MainActivity
         if(!success)throw new InvalidDataException("盒子文件长度或存档格式不匹配。");
         Confirm($"替换{(binaryBox<0?"全部盒子":$"第 {binaryBox+1} 盒")}的内容？","应用",()=>{s.UseEditedCopy(c);Home();});
     }
-    void Batch(SaveSession s)=>Ask("盒子批量编辑 · PKHeX 指令","",text=>Work(()=>
+    void Batch(SaveSession s)
     {
-        var set=new StringInstructionSet(text);
-        if(set.Instructions.Count==0)throw new InvalidDataException("请输入至少一条修改指令。");
-        EntityBatchEditor.ScreenStrings(set.Filters);EntityBatchEditor.ScreenStrings(set.Instructions);
-        var copy=s.Save.Clone();int count=0;
-        for(int b=0;b<copy.BoxCount;b++)for(int i=0;i<copy.BoxSlotCount;i++){
-            if(copy.IsBoxSlotLocked(b,i)) continue;
-            var pk=copy.GetBoxSlotAtIndex(b,i);
-            if(pk.Species==0 || !EntityBatchEditor.Instance.TryModifyIsSuccess(pk,set.Filters,set.Instructions))continue;
-            pk.RefreshChecksum();copy.SetBoxSlotAtIndex(pk,b,i,EntityImportSettings.Verbatim);count++;
-        }
-        return (copy,count);
-    },result=>{
-        if(result.count==0){Notice("没有命中成员");return;}
-        Confirm($"预览命中 {result.count} 只，将应用这些修改。","应用",()=>{s.UseEditedCopy(result.copy);Home();});
-    }),true);
+        void RunBatch(bool includeParty) => Ask(includeParty ? "批量编辑（盒子与队伍）· PKHeX 指令" : "盒子批量编辑 · PKHeX 指令", "", text => Work(() =>
+        {
+            var set = new StringInstructionSet(text);
+            if (set.Instructions.Count == 0) throw new InvalidDataException("请输入至少一条修改指令（例如 .Level=50）。");
+            EntityBatchEditor.ScreenStrings(set.Filters); EntityBatchEditor.ScreenStrings(set.Instructions);
+            var copy = s.Save.Clone(); int count = 0;
+            for (int b = 0; b < copy.BoxCount; b++) for (int i = 0; i < copy.BoxSlotCount; i++)
+            {
+                if (copy.IsBoxSlotLocked(b, i)) continue;
+                var pk = copy.GetBoxSlotAtIndex(b, i);
+                if (pk.Species == 0 || !EntityBatchEditor.Instance.TryModifyIsSuccess(pk, set.Filters, set.Instructions)) continue;
+                pk.RefreshChecksum(); copy.SetBoxSlotAtIndex(pk, b, i, EntityImportSettings.Verbatim); count++;
+            }
+            if (includeParty && copy.HasParty)
+            {
+                for (int i = 0; i < copy.PartyCount; i++)
+                {
+                    var pk = copy.GetPartySlotAtIndex(i);
+                    if (pk.Species == 0 || !EntityBatchEditor.Instance.TryModifyIsSuccess(pk, set.Filters, set.Instructions)) continue;
+                    pk.RefreshChecksum(); copy.SetPartySlotAtIndex(pk, i, EntityImportSettings.Verbatim); count++;
+                }
+            }
+            return (copy, count);
+        }, result =>
+        {
+            if (result.count == 0) { Notice("没有命中成员，请检查筛选条件或指令格式"); return; }
+            Confirm($"预览命中 {result.count} 只，将应用这些修改。", "应用", () => { s.UseEditedCopy(result.copy); Home(); });
+        }), true);
+        if (s.Save.HasParty)
+            Menu("批量编辑范围", ("仅盒子成员", () => RunBatch(false)), ("盒子与队伍成员", () => RunBatch(true)));
+        else
+            RunBatch(false);
+    }
     void Gifts(SaveSession s)
     {
-        Work(()=>EncounterEvent.GetAllEvents().Where(g=>g.IsEntity && g.Generation<=s.Save.Generation).ToList(),gifts=>
-            SearchChoice("神秘礼物数据库",gifts.Select((g,i)=>new ComboItem($"{g.CardID} · {g.CardTitle} · {g.Version}",i)).ToList(),
-                entry=>Work(()=>EntityWorkshop.Generate(gifts[entry.Value],s.Save,s.Save.Version),pk=>Edit(s,pk,null,true))));
+        Work(() => EncounterEvent.GetAllEvents().Where(g => g.IsEntity && g.Generation <= s.Save.Generation).ToList(), gifts =>
+            SearchChoice("神秘礼物数据库", gifts.Select((g, i) => new ComboItem($"{g.CardID} · {g.CardTitle} · {g.Version}", i)).ToList(),
+                entry => Work(() =>
+                {
+                    var gift = gifts[entry.Value];
+                    var source = gift.Version.IsValidSavedVersion() ? gift.Version : s.Save.Version;
+                    return EntityWorkshop.Generate(gift, s.Save, source);
+                }, pk => Edit(s, pk, null, true))));
     }
     void Database()
     {

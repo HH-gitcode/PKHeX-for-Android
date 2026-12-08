@@ -62,6 +62,7 @@ static void Exercise(byte[] data, string name)
     Check(scratch.Save.PartyCount == 1 && scratch.Read(empty).Species != 0, "Move to empty box failed");
 }
 
+if (args.Length == 1 && args[0] == "--unit") { EditorUnitChecks.Run(); return 0; }
 if(args.Length==3 && args[0]=="--workshop") { WorkshopChecks.Run(args[1],args[2]); return 0; }
 if (args.Length == 0) throw new ArgumentException("Supply a real save to exercise first.");
 var failures = new List<string>();

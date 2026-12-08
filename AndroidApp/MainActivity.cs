@@ -11,7 +11,7 @@ using Uri = Android.Net.Uri;
 
 namespace PocketAndroid;
 
-[Activity(Label = "PKHeX 存档编辑器", MainLauncher = true, Exported = true,
+[Activity(Label = "PKHeX for Android", MainLauncher = true, Exported = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.KeyboardHidden)]
 public sealed partial class MainActivity : Activity
 {
@@ -30,7 +30,14 @@ public sealed partial class MainActivity : Activity
         base.OnCreate(state);
         snapshot = state?.GetString("snapshot") ?? Path.Combine(CacheDir!.AbsolutePath, $"session-{Guid.NewGuid():N}");
         pendingExportName = state?.GetString("exportName") ?? "";
-        if (state?.GetString("file") is string name && File.Exists(snapshot))
+        if (state?.ContainsKey("blankVersion") == true)
+        {
+            var ver = (GameVersion)state.GetInt("blankVersion");
+            var lang = (LanguageID)state.GetInt("blankLang", (int)LanguageID.ChineseS);
+            session = new(BlankSaveFile.Get(ver, "PKHeX", lang), "");
+            box = state.GetInt("box", 0);
+        }
+        else if (state?.GetString("file") is string name && File.Exists(snapshot))
         {
             try
             {
@@ -38,7 +45,20 @@ public sealed partial class MainActivity : Activity
                 session.RestoreDirty(state.GetBoolean("dirty"));
                 box = state.GetInt("box", -1);
                 sourceUri = state.GetString("source");
+                if (File.Exists(snapshot + ".orig")) originalBytes = File.ReadAllBytes(snapshot + ".orig");
                 if (state.ContainsKey("slot")) selected = new(state.GetInt("slotBox"), state.GetInt("slot"));
+            }
+            catch (Exception e) { Notice(e.Message); }
+        }
+        if (state?.GetBoolean("editing") == true && File.Exists(snapshot + ".draft") && state.GetString("draftExt") is string ext)
+        {
+            try
+            {
+                var draftPk = EntityWorkshop.ReadEntity(File.ReadAllBytes(snapshot + ".draft"), "draft." + ext);
+                var draftCtx = state.GetBoolean("draftUsesSession") && session != null ? session : EntityContextFor(draftPk);
+                Position? draftPos = state.ContainsKey("draftPosBox") ? new(state.GetInt("draftPosBox"), state.GetInt("draftPosIndex")) : null;
+                Edit(draftCtx, draftPk, draftPos, state.GetBoolean("draftImporting"));
+                return;
             }
             catch (Exception e) { Notice(e.Message); }
         }
@@ -48,26 +68,56 @@ public sealed partial class MainActivity : Activity
     protected override void OnSaveInstanceState(Bundle state)
     {
         base.OnSaveInstanceState(state);
-        state.PutString("snapshot",snapshot);
-        state.PutString("exportName",pendingExportName);
-        if (session is null) return;
-        try
+        state.PutString("snapshot", snapshot);
+        state.PutString("exportName", pendingExportName);
+        if (session is not null)
         {
-            File.WriteAllBytes(snapshot + ".tmp", session.ExportSave());
-            File.Move(snapshot + ".tmp", snapshot, true);
-            state.PutString("snapshot", snapshot);
-            state.PutString("file", session.FileName);
-            state.PutString("source", sourceUri);
-            state.PutBoolean("dirty", session.Dirty);
-            state.PutInt("box", box);
-            if (selected is Position p) { state.PutInt("slotBox", p.Box); state.PutInt("slot", p.Index); }
+            if (!session.Save.State.Exportable && session.FileName.Length == 0)
+            {
+                state.PutInt("blankVersion", (int)session.Save.Version);
+                state.PutInt("blankLang", session.Save.Language);
+                state.PutInt("box", box);
+            }
+            else
+            {
+                try
+                {
+                    File.WriteAllBytes(snapshot + ".tmp", session.ExportSave());
+                    File.Move(snapshot + ".tmp", snapshot, true);
+                    state.PutString("file", session.FileName);
+                    state.PutString("source", sourceUri);
+                    state.PutBoolean("dirty", session.Dirty);
+                    state.PutInt("box", box);
+                    if (selected is Position p) { state.PutInt("slotBox", p.Box); state.PutInt("slot", p.Index); }
+                }
+                catch (IOException) { Notice("无法暂存会话，请及时导出副本。"); }
+            }
         }
-        catch (IOException) { Notice("无法暂存会话，请及时导出副本。"); }
+        if (editing && TryCaptureDraft() is PKM draftPk)
+        {
+            try
+            {
+                File.WriteAllBytes(snapshot + ".draft.tmp", SaveSession.ExportEntity(draftPk));
+                File.Move(snapshot + ".draft.tmp", snapshot + ".draft", true);
+                state.PutBoolean("editing", true);
+                state.PutString("draftExt", draftPk.Extension);
+                state.PutBoolean("draftUsesSession", ReferenceEquals(activeEditSession, session));
+                state.PutBoolean("draftImporting", activeEditImporting);
+                if (activeEditPos is Position ep) { state.PutInt("draftPosBox", ep.Box); state.PutInt("draftPosIndex", ep.Index); }
+            }
+            catch (IOException) { }
+        }
     }
 
     protected override void OnDestroy()
     {
-        if (IsFinishing) { File.Delete(snapshot); File.Delete(snapshot + ".export"); }
+        if (IsFinishing)
+        {
+            File.Delete(snapshot);
+            File.Delete(snapshot + ".export");
+            File.Delete(snapshot + ".draft");
+            File.Delete(snapshot + ".orig");
+        }
         portraits?.Dispose();
         base.OnDestroy();
     }
@@ -94,10 +144,15 @@ public sealed partial class MainActivity : Activity
         try { action(); }
         catch (Exception e) { Error(e.Message); }
     }
-    void Error(string message) => new AlertDialog.Builder(this).SetTitle("操作未完成")!.SetMessage(message)!.SetPositiveButton("知道了", (_, _) => { })!.Show();
-    void Confirm(string message, string ok, Action action) =>
-        new AlertDialog.Builder(this).SetMessage(message)!.SetNegativeButton("取消", (_, _) => { })!
-            .SetPositiveButton(ok, (_, _) => Guard(action))!.Show();
+    void Error(string message) => Message("操作未完成", message);
+    void Confirm(string message, string ok, Action action)
+    {
+        var scroll = new ScrollView(this);
+        var txt = Text(message, 15, Ink);
+        Pad(txt, 2, 4);
+        scroll.AddView(txt);
+        CreateBottomSheet("请确认", scroll, true, action, ok).Show();
+    }
     void Leave(Action next)
     {
         if (session?.Dirty == true) Confirm("有尚未导出的修改，放弃这些修改吗？", "放弃修改", next);
@@ -112,8 +167,8 @@ public sealed partial class MainActivity : Activity
     void Boxes()
     {
         var names = BoxUtil.GetBoxNames(session!.Save);
-        new AlertDialog.Builder(this).SetCustomTitle(Heading("选择盒子"))!.SetItems(names.Select((n,i) => $"{i+1:D2}　{n}").ToArray(),
-            (_, args) => Guard(() => { box = args.Which; Home(); }))!.Show();
+        var items = names.Select((n, i) => new ComboItem($"{i + 1:D2}　{n}", i)).ToList();
+        SearchChoice("选择盒子", items, c => { box = c.Value; Home(); });
     }
     void Choose(Position p)
     {
@@ -203,13 +258,27 @@ public sealed partial class MainActivity : Activity
                 if (request == OpenSave)
                 {
                     var opened = await Task.Run(() => new SaveSession(bytes.ToArray(), name));
-                    session = opened; sourceUri = uri.ToString(); originalBytes = bytes; moving = selected = null; box = -1;
+                    session = opened; sourceUri = uri.ToString(); originalBytes = bytes;
+                    workspaceDraft = null; draftContext = null;
+                    moving = selected = null; box = -1;
+                    try { File.WriteAllBytes(snapshot + ".orig", bytes); } catch (IOException) { }
                 }
                 else if (request == ImportBinary) { ImportBoxBytes(bytes); return; }
                 else
                 {
                     var entity = EntityWorkshop.ReadEntity(bytes, name);
-                    if (request == OpenSingle) Edit(EntityContextFor(entity), entity, null);
+                    if (request == OpenSingle)
+                    {
+                        var ctx = EntityContextFor(entity);
+                        if (session == null || (session.FileName.Length == 0 && !session.Dirty))
+                        {
+                            session = ctx;
+                            workspaceDraft = null; draftContext = null;
+                            moving = selected = null;
+                            box = ctx.Save.HasBox ? 0 : -1;
+                        }
+                        Edit(ctx, entity, null);
+                    }
                     else OpenImported(entity, selected!.Value);
                     return;
                 }
@@ -239,6 +308,8 @@ public sealed partial class MainActivity : Activity
         session = null;
         sourceUri = null;
         originalBytes = null;
+        File.Delete(snapshot + ".orig");
+        File.Delete(snapshot + ".draft");
         selected = moving = null;
         box = -1;
         Home();
@@ -246,7 +317,14 @@ public sealed partial class MainActivity : Activity
     public override void OnBackPressed()
     {
         if (busy) return;
-        if (editing) { if (selected == null && session?.FileName == "" && !session.Dirty) Confirm("退出当前工作区？", "退出", Finish); else LeaveDraft(); return; }
+        if (editing)
+        {
+            if (activeEditPos == null && session?.FileName == "" && !session.Dirty)
+                Confirm(IsDraftModified() ? "当前草稿有尚未导出的修改，退出工作区吗？" : "退出当前工作区？", "退出", Finish);
+            else
+                LeaveDraft();
+            return;
+        }
         if (moving.HasValue) { moving = null; Home(); return; }
         if (session?.FileName == "") ResumeEditor(session); else if (session != null) CloseSave(); else Finish();
     }

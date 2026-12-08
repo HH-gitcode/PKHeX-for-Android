@@ -1,3 +1,3 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application android:allowBackup="false" android:enableOnBackInvokedCallback="false" android:icon="@drawable/archive_mark" android:label="PKHeX 存档编辑器" android:theme="@style/PocketTheme" />
+  <application android:allowBackup="false" android:enableOnBackInvokedCallback="false" android:icon="@drawable/archive_mark" android:label="PKHeX for Android" android:theme="@style/PocketTheme" />
 </manifest>

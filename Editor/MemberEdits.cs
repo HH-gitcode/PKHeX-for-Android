@@ -6,10 +6,12 @@ public sealed class MemberEdits(PKM original)
 {
     public string Nickname = original.Nickname;
     public int Level = original.CurrentLevel;
+    public int OriginalNature = (int)original.Nature;
     public int Nature = (int)original.StatAlignment;
-    public int Ability = original.Ability;
+    public int AbilityIndex = ResolveAbilityIndex(original);
     public int Item = original.HeldItem;
     public int[] Moves = Enumerable.Range(0, 4).Select(i => (int)original.GetMove(i)).ToArray();
+    public int[] MovePPUps = Enumerable.Range(0, 4).Select(i => GetPPUps(original, i)).ToArray();
     public int[] IV = Enumerable.Range(0, 6).Select(original.GetIV).ToArray();
     public int[] Effort = Enumerable.Range(0, 6).Select(i => original switch
     {
@@ -17,6 +19,42 @@ public sealed class MemberEdits(PKM original)
         IGanbaru gv => gv.GetGV(i),
         _ => original.GetEV(i)
     }).ToArray();
+
+    private readonly int initialAbilityIndex = ResolveAbilityIndex(original);
+
+    public static int ResolveAbilityIndex(PKM pk)
+    {
+        int count = pk.PersonalInfo.AbilityCount;
+        if (count <= 0) return 0;
+        int idx = pk.AbilityNumber switch
+        {
+            1 => 0,
+            2 => 1,
+            4 => 2,
+            _ => Math.Max(0, pk.PersonalInfo.GetIndexOfAbility(pk.Ability))
+        };
+        return Math.Clamp(idx, 0, count - 1);
+    }
+
+    private static int GetPPUps(PKM pk, int index) => index switch
+    {
+        0 => pk.Move1_PPUps,
+        1 => pk.Move2_PPUps,
+        2 => pk.Move3_PPUps,
+        3 => pk.Move4_PPUps,
+        _ => 0
+    };
+
+    private static void SetPPUps(PKM pk, int index, int value)
+    {
+        switch (index)
+        {
+            case 0: pk.Move1_PPUps = value; break;
+            case 1: pk.Move2_PPUps = value; break;
+            case 2: pk.Move3_PPUps = value; break;
+            case 3: pk.Move4_PPUps = value; break;
+        }
+    }
 
     public PKM Apply()
     {
@@ -32,23 +70,50 @@ public sealed class MemberEdits(PKM original)
             Range(Level, 1, 100, "等级");
             pk.CurrentLevel = (byte)Level;
         }
-        if (Nature != (int)original.StatAlignment) pk.SetNature((Nature)Nature);
-        if (Ability != original.Ability) pk.SetAbility(Ability);
+        if (pk.Format >= 8)
+        {
+            if (OriginalNature != (int)original.Nature) pk.Nature = (Nature)OriginalNature;
+            if (Nature != (int)original.StatAlignment) pk.StatAlignment = (Nature)Nature;
+        }
+        else if (Nature != (int)original.StatAlignment)
+        {
+            pk.SetNature((Nature)Nature);
+        }
+        if (pk.Format >= 3 && pk is not (PB7 or PA8) && pk.PersonalInfo.AbilityCount > 0 && AbilityIndex != initialAbilityIndex)
+        {
+            Range(AbilityIndex, 0, pk.PersonalInfo.AbilityCount - 1, "特性槽位");
+            pk.SetAbilityIndex(AbilityIndex);
+        }
         if (Item != original.HeldItem) pk.HeldItem = Item;
+        var oldMovePPUps = new Dictionary<int, int>();
         for (int i = 0; i < 4; i++)
         {
-            if (Moves[i] == original.GetMove(i)) continue;
-            pk.SetMove(i, (ushort)Moves[i]);
-            switch (i)
-            {
-                case 0: pk.Move1_PPUps = 0; break;
-                case 1: pk.Move2_PPUps = 0; break;
-                case 2: pk.Move3_PPUps = 0; break;
-                case 3: pk.Move4_PPUps = 0; break;
-            }
-            pk.HealPPIndex(i);
+            int m = original.GetMove(i);
+            if (m != 0 && !oldMovePPUps.ContainsKey(m))
+                oldMovePPUps[m] = GetPPUps(original, i);
         }
-        if (Enumerable.Range(0, 4).Any(i => Moves[i] != original.GetMove(i)))
+        bool movesChanged = false;
+        for (int i = 0; i < 4; i++)
+        {
+            Range(MovePPUps[i], 0, 3, "PP 提升");
+            bool moveChanged = Moves[i] != original.GetMove(i);
+            bool ppChanged = MovePPUps[i] != GetPPUps(original, i);
+            if (!moveChanged && !ppChanged) continue;
+            if (moveChanged)
+            {
+                movesChanged = true;
+                pk.SetMove(i, (ushort)Moves[i]);
+                int targetPPUp = ppChanged ? MovePPUps[i] : (Moves[i] != 0 && oldMovePPUps.TryGetValue(Moves[i], out int prev) ? prev : 0);
+                SetPPUps(pk, i, targetPPUp);
+                pk.HealPPIndex(i);
+            }
+            else
+            {
+                SetPPUps(pk, i, MovePPUps[i]);
+                pk.HealPPIndex(i);
+            }
+        }
+        if (movesChanged)
         {
             var learned = Moves.Where(m => m != 0).ToArray();
             if (learned.Length == 0 || learned.Distinct().Count() != learned.Length)

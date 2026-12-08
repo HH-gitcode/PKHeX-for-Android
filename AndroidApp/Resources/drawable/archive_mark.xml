@@ -1,7 +1,43 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-  <path android:fillColor="#5041A7" android:pathData="M12,2H36Q46,2 46,12V36Q46,46 36,46H12Q2,46 2,36V12Q2,2 12,2Z"/>
-  <path android:fillColor="#F8F5FF" android:pathData="M13,10H30L36,16V37H12V11Z"/>
-  <path android:fillColor="#B5A9FF" android:pathData="M17,10H28V19H17Z"/>
-  <path android:fillColor="#3C336F" android:pathData="M16,24H32V35H16Z"/>
-  <path android:fillColor="#BCEADB" android:pathData="M19,27H29V29H19ZM19,31H25V33H19Z"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <!-- Rounded squircle base (white lower half) -->
+  <path
+      android:fillColor="#F8FAFC"
+      android:pathData="M12,2H36Q46,2 46,12V36Q46,46 36,46H12Q2,46 2,36V12Q2,2 12,2Z" />
+  <!-- Subtle cool lower shadow -->
+  <path
+      android:fillColor="#E2E8F0"
+      android:pathData="M2,34V36Q2,46 12,46H36Q46,46 46,36V34Q46,42 36,42H12Q2,42 2,34Z" />
+  <!-- Classic Pokéball crimson upper half -->
+  <path
+      android:fillColor="#E53935"
+      android:pathData="M12,2H36Q46,2 46,12V24H2V12Q2,2 12,2Z" />
+  <!-- Glossy top highlight arc -->
+  <path
+      android:fillColor="#FF6F60"
+      android:fillAlpha="0.45"
+      android:pathData="M13,5H35Q42,5 43,11Q34,8 24,8Q14,8 5,11Q6,5 13,5Z" />
+  <!-- Bold Pokéball center equator band -->
+  <path
+      android:fillColor="#1E293B"
+      android:pathData="M2,21.5H46V26.5H2Z" />
+  <!-- Outer dark ring of center button -->
+  <path
+      android:fillColor="#1E293B"
+      android:pathData="M24,14.5A9.5,9.5 0 1,0 24,33.5A9.5,9.5 0 1,0 24,14.5Z" />
+  <!-- Crisp white button face -->
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M24,17.5A6.5,6.5 0 1,0 24,30.5A6.5,6.5 0 1,0 24,17.5Z" />
+  <!-- Indigo Hex core (nod to PKHeX) -->
+  <path
+      android:fillColor="#3B5BDB"
+      android:pathData="M24,19.8L27.6,21.9V26.1L24,28.2L20.4,26.1V21.9Z" />
+  <!-- Center shine dot -->
+  <path
+      android:fillColor="#A5B4FC"
+      android:pathData="M24,22.2A1.8,1.8 0 1,0 24,25.8A1.8,1.8 0 1,0 24,22.2Z" />
 </vector>

@@ -1,0 +1,15 @@
+<resources>
+  <style name="PocketTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:colorPrimary">#748FFC</item>
+    <item name="android:colorPrimaryDark">#4C6EF5</item>
+    <item name="android:colorAccent">#748FFC</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#0D1117</item>
+    <item name="android:navigationBarColor">#161D29</item>
+    <item name="android:windowBackground">#0D1117</item>
+  </style>
+  <style name="PocketSheetAnim">
+    <item name="android:windowEnterAnimation">@anim/sheet_enter</item>
+    <item name="android:windowExitAnimation">@anim/sheet_exit</item>
+  </style>
+</resources>

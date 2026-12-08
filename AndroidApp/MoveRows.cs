@@ -26,8 +26,8 @@ public sealed partial class MainActivity
             var row = (TextView)base.GetView(position, recycled, parent);
             var item = items[position];
             bool learned = item.Value > 0 && legal.CanLearn((ushort)item.Value);
-            row.SetBackgroundColor(learned ? Color.Rgb(230, 245, 235) : Color.White);
-            row.SetTextColor(learned ? Color.Rgb(29, 88, 55) : Ink);
+            row.SetBackgroundColor(learned ? owner.OkBg : owner.CardBg);
+            row.SetTextColor(learned ? owner.OkFg : owner.Ink);
             row.ContentDescription = item.Text + (learned ? "，可学" : "");
             owner.MoveIcon(row, item.Value, context);
             return row;
