@@ -153,11 +153,17 @@ public sealed partial class MainActivity
     }
     void Encounters(SaveSession ctx, Position? pos, PKM pk, GameVersion source)
     {
-        Work(() => EntityWorkshop.Encounters(pk, ctx.Save, source).ToList(), matches =>
+        var target = pos == null && source != ctx.Save.Version
+            ? new SaveSession(BlankSaveFile.Get(source, ctx.Save), "") : ctx;
+        Work(() =>
+        {
+            var query = target == ctx ? pk : EntityWorkshop.NewEntity(target.Save, pk.Species, pk.Form);
+            return EntityWorkshop.Encounters(query, target.Save, source).ToList();
+        }, matches =>
         {
             if (matches.Count == 0) { Message("相遇模板", "这个游戏中没有找到匹配的相遇。"); return; }
             var names = matches.Select((e, i) => new ComboItem($"{e.LongName} · {EntityWorkshop.Location(e)} · Lv.{e.LevelMin}–{e.LevelMax}", i)).ToList();
-            SearchChoice("按相遇方式或地点搜索", names, c => Work(() => EntityWorkshop.Generate(matches[c.Value], ctx.Save), p => Edit(ctx, p, pos, true)));
+            SearchChoice("按相遇方式或地点搜索", names, c => Work(() => EntityWorkshop.Generate(matches[c.Value], target.Save, source), p => Edit(target, p, pos, true)));
         });
     }
     void AnalyzeMember(PKM pk, SaveSession ctx, Action<PKM> adopt)

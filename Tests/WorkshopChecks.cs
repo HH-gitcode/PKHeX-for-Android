@@ -18,7 +18,10 @@ internal static class WorkshopChecks
         var blank=EntityWorkshop.NewEntity(sav,506,0);
         Require(blank.OriginalTrainerName==sav.OT && blank.Species==506,"Blank trainer/template");
         var enc=EntityWorkshop.Encounters(blank,sav,GameVersion.W).First();
-        var generated=EntityWorkshop.Generate(enc,sav);
+        var generated=EntityWorkshop.Generate(enc,sav,GameVersion.W);
+        var blackEncounter=EntityWorkshop.Encounters(blank,sav,GameVersion.B).First();
+        var black=EntityWorkshop.Generate(blackEncounter,sav,GameVersion.B);
+        Require(black.Version==GameVersion.B && EntityWorkshop.Analyze(black,sav).Passed,"Black encounter in White save");
         Require(EntityWorkshop.Analyze(generated,sav).Passed,"Generated White encounter: "+EntityWorkshop.Analyze(generated,sav).Summary);
         var target=new Position(0,0);
         var previous=SaveSession.ExportEntity(ctx.Read(target));

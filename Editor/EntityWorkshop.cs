@@ -82,9 +82,13 @@ public static class EntityWorkshop
         => EncounterMovesetGenerator.GenerateEncounters(pk.Clone(), trainer, ReadOnlyMemory<ushort>.Empty, version)
             .Where(e => e.Species == pk.Species && e.Form == pk.Form);
 
-    public static PKM Generate(IEncounterable encounter, SaveFile save)
+    public static PKM Generate(IEncounterable encounter, SaveFile save, GameVersion source)
     {
-        var entity = Convert(encounter.ConvertToPKM(save, EncounterCriteria.Unrestricted), save);
+        ITrainerInfo trainer = source == save.Version ? save : new MutableTrainerInfo(save, source)
+        {
+            Context = source.Context, Generation = source.Generation,
+        };
+        var entity = Convert(encounter.ConvertToPKM(trainer, EncounterCriteria.Unrestricted), save);
         entity.RefreshChecksum();
         return entity;
     }

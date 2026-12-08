@@ -168,7 +168,7 @@ public sealed partial class MainActivity
     {
         Work(()=>EncounterEvent.GetAllEvents().Where(g=>g.IsEntity && g.Generation<=s.Save.Generation).ToList(),gifts=>
             SearchChoice("神秘礼物数据库",gifts.Select((g,i)=>new ComboItem($"{g.CardID} · {g.CardTitle} · {g.Version}",i)).ToList(),
-                entry=>Work(()=>EntityWorkshop.Generate(gifts[entry.Value],s.Save),pk=>Edit(s,pk,null,true))));
+                entry=>Work(()=>EntityWorkshop.Generate(gifts[entry.Value],s.Save,s.Save.Version),pk=>Edit(s,pk,null,true))));
     }
     void Database()
     {
